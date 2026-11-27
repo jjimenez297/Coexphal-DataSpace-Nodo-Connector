@@ -1,0 +1,31 @@
+global:
+  scrape_interval: 1m
+
+scrape_configs:
+
+  - job_name: 'nifi'
+    scheme: http
+    metrics_path: /nifi-api/flow/metrics/prometheus
+    static_configs:
+      - targets: ['nifi:8080']
+
+  - job_name: 'kafka-broker'
+    static_configs:
+      - targets: ['kafka:7071']
+
+  - job_name: 'fuseki'
+    metrics_path: '/$/metrics'
+    static_configs:
+      - targets: ['fuseki:3030']
+    basic_auth:
+      username: 'admin'
+      password_file: '/tmp/fuseki_password'
+
+  - job_name: 'postgresql'
+    static_configs:
+      - targets: ['postgresql-exporter:9187']
+
+  - job_name: 'micrometer'
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['data-wrapper:8095']

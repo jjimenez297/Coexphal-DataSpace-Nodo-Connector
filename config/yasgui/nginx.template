@@ -1,0 +1,25 @@
+server {
+    listen 80;
+    server_name _;
+
+    # Docker internal DNS resolver
+    resolver 127.0.0.11 valid=30s;
+
+    # Serve YASGUI static files
+    location / {
+        root   /usr/share/nginx/html;
+        index  index.html;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Proxy any dataset: /{dataset_name}/sparql → fuseki:3030/{dataset_name}/sparql
+    # The user just changes the dataset name in YASGUI's endpoint field
+    location ~ ^/([^/]+)/sparql$ {
+        proxy_pass         http://jena-fuseki:3030/$1/sparql;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+}

@@ -1,0 +1,12 @@
+FROM apache/nifi:1.28.1
+
+USER root
+RUN apt-get update && apt-get install -y python3 python3-pip
+RUN pip3 install --no-cache-dir \
+    pyshacl \
+    numpy \
+    pandas \
+    psycopg2-binary \
+    requests 
+
+USER nifi

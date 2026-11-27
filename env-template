@@ -1,0 +1,69 @@
+# =============================================
+# ENTORNO DEL CONECTOR
+# =============================================
+# PRO (por defecto): ENVIRONMENT=pro, AWS_ACCOUNT_ID=465594327292 y DATASPACE_SERVICE_URL=https://api.datocolor.es
+# DEV:               ENVIRONMENT=dev, AWS_ACCOUNT_ID=313060311180 y DATASPACE_SERVICE_URL=https://api.dev.datocolor.es
+ENVIRONMENT=pro
+AWS_ACCOUNT_ID=465594327292
+DATASPACE_SERVICE_URL=https://api.datocolor.es
+
+# =============================================
+# VARIABLES DE ENTORNO EDITABLES - CREDENCIALES
+# =============================================
+# --- CONNECTOR (auth)
+JWT_SECRET=
+VAULT_ENCRYPTION_KEY=
+
+# --- POSTGRESQL (postgres_admin password) ---
+POSTGRES_PASSWORD=
+
+# --- POSTGRESQL (connector_usr password) ---
+CONNECTOR_DB_PASSWORD=
+
+# --- POSTGRESQL (nifi_usr password) ---
+NIFI_DB_PASSWORD=
+
+# --- POSTGRESQL (postgres_exporter password) ---
+POSTGRES_EXPORTER_PASSWORD=
+
+# --- FUSEKI (admin password) ---
+FUSEKI_ADMIN_PASSWORD=
+
+# --- NIFI ADMIN (admin password ) ---
+NIFI_ADMIN_PASSWORD=
+
+
+# ==========================================
+# VARIABLES DE ENTORNO ESTÁTICAS, NO CAMBIAR
+# ==========================================
+
+# --- POSTGRESQL (ROOT) ---
+POSTGRES_USER=postgres_admin
+POSTGRES_DB=postgres
+
+# --- POSTGRESQL (GLOBAL READ ONLY, FOR ADMINER AND METABASE) ---
+READONLY_DB_USER=readonly_usr
+READONLY_DB_PASSWORD=readonly_usr_pwd
+
+# --- POSTGRESQL (PROMETHEUS EXPORTER) ---
+POSTGRES_EXPORTER_USER=postgres_exporter
+
+# --- POSTGRESQL CONNECTOR DB CREDENTIALS ---
+CONNECTOR_DB_USER=connector_usr
+CONNECTOR_DB_NAME=datocolor_connector_db
+
+# --- POSTGRESQL NIFI DB CREDENTIALS ---
+NIFI_DB_USER=nifi_usr
+NIFI_DB_NAME=datocolor_nifi_db
+
+# --- FUSEKI DB
+FUSEKI_DATASET_1=datocolor_db
+
+# --- NIFI ADMIN ---
+NIFI_ADMIN_USERNAME=admin
+
+# --- METABASE ADMIN ---
+MB_ADMIN_EMAIL=admin@metabase.com
+MB_ADMIN_FIRST_NAME=Admin
+MB_ADMIN_LAST_NAME=User
+MB_ADMIN_PASSWORD=aheiy7aesh9aumaengi22Dai2

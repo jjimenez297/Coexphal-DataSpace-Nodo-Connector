@@ -1,0 +1,2 @@
+# Force shell scripts to always have LF (Unix) line endings, preventing ^M issues on Windows/Docker
+*.sh text eol=lf

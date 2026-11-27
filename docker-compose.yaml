@@ -1,0 +1,539 @@
+services:
+
+  connector:
+    container_name: connector
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    image: ${AWS_ACCOUNT_ID:?Define AWS_ACCOUNT_ID en el .env}.dkr.ecr.eu-central-1.amazonaws.com/connector/coexphal-${ENVIRONMENT}-connector:latest
+    restart: always
+    ports:
+      - "8090:8090"
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      #- SPRING_PROFILES_ACTIVE=dev
+      - cors.allowed.origins=* # Cors only browser (web-connector), not for API calls.
+      - jwt.secret=${JWT_SECRET}
+      - jwt.expiration.time=86400000
+      - jwt.refresh.expiration.time=604800000
+      - vault.storage.directory=/vault-data
+      - vault.encryption.key=${VAULT_ENCRYPTION_KEY}
+      ####################################################################################
+      # Dataspace Coexphal URL
+      ####################################################################################
+      - dataspace.service.url=${DATASPACE_SERVICE_URL:?Define DATASPACE_SERVICE_URL en el .env}
+      ####################################################################################
+      # BD Configuration
+      ####################################################################################
+      - spring.datasource.url=jdbc:postgresql://postgres:5432/${CONNECTOR_DB_NAME}
+      - spring.datasource.username=${CONNECTOR_DB_USER}
+      - spring.datasource.password=${CONNECTOR_DB_PASSWORD}
+      - springdoc.swagger-ui.enabled=true
+      - springdoc.api-docs.enabled=true
+      ####################################################################################
+      # Configuration microservices
+      ####################################################################################
+      - dataplane.url=http://dataplane:5050
+      - controlplane.url=http://connector:8090
+      - consumer.data.wrapper.url=http://data-wrapper:8095
+      - consumer.data.destination.url=http://data-wrapper:8095/api/v1/consumer/ingest-data
+      - asset.dataAddress.path=http://dataplane:5050
+    volumes:
+      ### Persistencia
+      - connector_vault_data:/vault-data
+      - connector_db_data:/app/db-data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  dataplane:
+    container_name: dataplane
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    image: ${AWS_ACCOUNT_ID:?Define AWS_ACCOUNT_ID en el .env}.dkr.ecr.eu-central-1.amazonaws.com/connector/coexphal-${ENVIRONMENT}-dataplane:latest
+    restart: always
+    ports:
+      - "5050:5050"
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    environment:
+      - cors.allowed.origins=*
+      - jwt.secret=${JWT_SECRET}
+      ####################################################################################
+      # Configuration services
+      ####################################################################################
+      - controlplane.url=http://connector:8090
+      - consumer.data.destination.url=http://data-wrapper:8095/api/v1/consumer/ingest-data
+      - consumer.data.auto-ingest.enabled=true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  web-connector:
+    container_name: web-connector
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    image: ${AWS_ACCOUNT_ID:?Define AWS_ACCOUNT_ID en el .env}.dkr.ecr.eu-central-1.amazonaws.com/connector/coexphal-${ENVIRONMENT}-web-connector:latest
+    restart: always
+    ports:
+      - "4200:4200"
+    networks:
+      - data-stack
+    environment:
+      - METABASE_SECRET_KEY=84604387d8b790f49c454d37fd7c3bb90845bdb4997e8305f29e5b575e1f40c1
+    deploy:
+      resources:
+        limits:
+          memory: 200M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  data-wrapper:
+    container_name: data-wrapper
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    image: ${AWS_ACCOUNT_ID:?Define AWS_ACCOUNT_ID en el .env}.dkr.ecr.eu-central-1.amazonaws.com/connector/coexphal-${ENVIRONMENT}-data-wrapper:latest
+    restart: always
+    ports:
+      - "8095:8095"
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    environment:
+      - nifi.api.base.url=http://nifi:8080/nifi-api/
+      - nifi.username=${NIFI_ADMIN_USERNAME}
+      - nifi.password=${NIFI_ADMIN_PASSWORD}
+      ####################################################################################
+      # Mode consumer
+      ####################################################################################
+      - nifi.api.base.ingest.url=http://nifi:8081/
+    volumes:
+      ####################################################################################
+      ### Storage Nitrite
+      ####################################################################################
+      - data_wrapper_db_data:/app/db-data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  yasgui:
+    build:
+      context: ./config/yasgui
+      dockerfile: Dockerfile
+    image: yasgui-proxy:latest
+    hostname: yasgui
+    container_name: yasgui
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      FUSEKI_DATASET_1: ${FUSEKI_DATASET_1}
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  fuseki:
+    image: stain/jena-fuseki:latest
+    hostname: jena-fuseki
+    container_name: jena-fuseki
+    restart: unless-stopped
+    ports:
+      - "3030:3030"
+    environment:
+      - ADMIN_PASSWORD=${FUSEKI_ADMIN_PASSWORD}
+      - DEFAULT_ACCESS_CONTROL_ALLOW_ORIGIN_HEADER="*"
+      - FUSEKI_DATASET_1=${FUSEKI_DATASET_1}
+    volumes:
+      ### Persistencia
+      - fuseki_data:/fuseki
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  nifi:
+    build:
+      context: ./config/nifi
+      dockerfile: dockerfile
+    image: nifi-python:1.28.1
+    container_name: nifi
+    hostname: localhost
+    restart: unless-stopped
+    ports:
+      - 8080:8080
+      - 8081:8081
+      - 9094:9094   # Prometheus metrics
+    environment:
+      - SINGLE_USER_CREDENTIALS_USERNAME=${NIFI_ADMIN_USERNAME}
+      - SINGLE_USER_CREDENTIALS_PASSWORD=${NIFI_ADMIN_PASSWORD}
+      - NIFI_WEB_HTTP_HOST=0.0.0.0
+      - NIFI_WEB_HTTP_PORT=8080
+    volumes:
+      ### Config
+      - ./config/nifi/conf:/opt/nifi/nifi-current/conf
+      - ./config/nifi/python_extensions:/opt/nifi/nifi-current/python_extensions
+      - ./config/nifi/nar_extensions:/opt/nifi/nifi-current/nar_extensions
+      - ./config/nifi/lib/nifi-Mapping-nar-1.28.1.nar:/opt/nifi/nifi-current/lib/nifi-Mapping-nar-1.28.1.nar
+      - ./config/nifi/lib/postgresql-42.7.7.jar:/opt/nifi/nifi-current/lib/postgresql-42.7.7.jar
+      - ./config/nifi/lib/mysql-connector-j-8.0.33.jar:/opt/nifi/nifi-current/lib/mysql-connector-j-8.0.33.jar
+      - ./config/nifi/jmx:/opt/jmx-exporter
+      - ./config/nifi/lib/validate_product_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_product_shacl_shape.py
+      - ./config/nifi/lib/validate_variety_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_variety_shacl_shape.py
+      - ./config/nifi/lib/validate_monthly_tracking_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_monthly_tracking_shacl_shape.py
+      - ./config/nifi/lib/validate_weekly_tracking_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_weekly_tracking_shacl_shape.py
+      - ./config/nifi/lib/validate_ornamental_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_ornamental_shacl_shape.py
+      - ./config/nifi/lib/validate_nasa_weather_data_hourly_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_nasa_weather_data_hourly_shacl_shape.py
+      - ./config/nifi/lib/validate_nasa_weather_data_daily_shacl_shape.py:/opt/nifi/nifi-current/lib/validate_nasa_weather_data_daily_shacl_shape.py
+      - ./config/nifi/lib/forecast_weekly_prices.py:/opt/nifi/nifi-current/lib/forecast_weekly_prices.py
+      - ./config/nifi/lib/nasa_weather_data.py:/opt/nifi/nifi-current/lib/nasa_weather_data.py
+      - ./config/nifi/lib/nasa_weather_data_hourly.py:/opt/nifi/nifi-current/lib/nasa_weather_data_hourly.py
+      - ./config/nifi/lib/nasa_weather_data_daily.py:/opt/nifi/nifi-current/lib/nasa_weather_data_daily.py
+
+      ### Persistencia
+      - nifi_logs:/opt/nifi/nifi-current/logs
+      - nifi_archive:/opt/nifi/nifi-current/conf/archive
+      - nifi_database_repository:/opt/nifi/nifi-current/database_repository
+      - nifi_flowfile_repository:/opt/nifi/nifi-current/flowfile_repository
+      - nifi_content_repository:/opt/nifi/nifi-current/content_repository
+      - nifi_provenance_repository:/opt/nifi/nifi-current/provenance_repository
+      - nifi_state:/opt/nifi/nifi-current/state
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  postgres:
+    image: postgres:17.9-alpine
+    container_name: postgres
+    hostname: postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      # Root user
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      # APP user conf
+      CONNECTOR_DB_USER: ${CONNECTOR_DB_USER}
+      CONNECTOR_DB_PASSWORD: ${CONNECTOR_DB_PASSWORD}
+      CONNECTOR_DB_NAME: ${CONNECTOR_DB_NAME}
+      NIFI_DB_USER: ${NIFI_DB_USER}
+      NIFI_DB_PASSWORD: ${NIFI_DB_PASSWORD}
+      NIFI_DB_NAME: ${NIFI_DB_NAME}
+      READONLY_DB_USER: ${READONLY_DB_USER}
+      READONLY_DB_PASSWORD: ${READONLY_DB_PASSWORD}
+      POSTGRES_EXPORTER_USER: ${POSTGRES_EXPORTER_USER}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      ### Config
+      - ./config/postgres/init_template.sql:/docker-entrypoint-initdb.d/templates/init_template.sql:ro
+      - ./config/postgres/init-envsubst.sh:/docker-entrypoint-initdb.d/init-envsubst.sh:ro
+
+      ### Persistencia
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  adminer:
+    image: adminer:5.4.2-standalone
+    container_name: adminer
+    restart: unless-stopped
+    command: php -S 0.0.0.0:8080 -t /var/www/html
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - 15432:8080
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    logging:
+        driver: "json-file"
+        options:
+          max-size: "10m"
+          max-file: "3"
+
+  metabase:
+    image: metabase/metabase:v0.59.3
+    container_name: metabase
+    hostname: metabase
+    restart: unless-stopped
+    ports:
+      - 4000:3000
+    volumes:
+      ### Config
+      - ./config/metabase/data:/metabase-data
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+      MB_ADMIN_EMAIL: ${MB_ADMIN_EMAIL}
+      MB_ADMIN_FIRST_NAME: ${MB_ADMIN_FIRST_NAME}
+      MB_ADMIN_LAST_NAME: ${MB_ADMIN_LAST_NAME}
+      MB_ADMIN_PASSWORD: ${MB_ADMIN_PASSWORD}
+    healthcheck:
+      test: curl --fail -I http://localhost:3000/api/health || exit 1
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    logging:
+        driver: "json-file"
+        options:
+          max-size: "100m"
+          max-file: "3"
+
+  grafana:
+    image: grafana/grafana:12.4
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    environment:
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_BASIC_ENABLED=false
+      - GF_SECURITY_ALLOW_EMBEDDING=true
+    volumes:
+      ### Config
+      - ./config/grafana/provisioning:/etc/grafana/provisioning
+
+      ### Persistencia
+      - grafana_data:/var/lib/grafana
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    volumes:
+      ### Config
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus/prometheus-entrypoint.sh:/etc/prometheus/prometheus-entrypoint.sh:ro
+
+      ### Persistencia
+      - prometheus_data:/prometheus
+    environment:
+      - FUSEKI_ADMIN_PASSWORD=${FUSEKI_ADMIN_PASSWORD}
+    entrypoint: ["/etc/prometheus/prometheus-entrypoint.sh"]
+    command:
+      - '--storage.tsdb.retention.time=180d' ### Mantener datos 6 meses
+      - '--storage.tsdb.retention.size=50GB' ### Limitar el tamaño total a 50GB
+      - '--storage.tsdb.path=/prometheus'    ### Ruta de almacenamiento
+      - '--config.file=/etc/prometheus/prometheus.yml' ### Ruta de config
+      - '--web.enable-lifecycle'
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  loki:
+    image: grafana/loki:3.5.12
+    container_name: loki
+    user: "0:0"
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    volumes:
+      ### Config
+      - ./config/loki/loki-config.yaml:/etc/loki/local-config.yaml
+
+      ### Persistencia
+      - loki_data:/tmp/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  alloy:
+    image: grafana/alloy:v1.14.0
+    container_name: alloy
+    restart: unless-stopped
+    ports:
+      - 12345:12345
+      - 4317:4317
+      - 4318:4318
+    volumes:
+      ### Config
+      - ./config/alloy/config.alloy:/etc/alloy/config.alloy
+
+      ### Persistencia
+      - /var/run/docker.sock:/var/run/docker.sock
+      - alloy_data:/var/lib/alloy/data
+    command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    depends_on:
+      - loki
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  postgresql-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.19.1
+    container_name: postgresql-exporter
+    ports:
+      - "9187:9187"
+    environment:
+      - DATA_SOURCE_NAME=postgresql://${POSTGRES_EXPORTER_USER}:${POSTGRES_EXPORTER_PASSWORD}@postgres:5432/postgres?sslmode=disable
+    command:
+      - '--collector.postmaster'
+    depends_on:
+      postgres:
+          condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - data-stack
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+volumes:
+  # Postgre
+  postgres_data:
+  
+  # Grafana
+  grafana_data:
+  
+  # Fuseki
+  fuseki_data:
+  
+  # NiFi
+  nifi_logs:
+  nifi_archive:
+  nifi_database_repository:
+  nifi_flowfile_repository:
+  nifi_content_repository:
+  nifi_provenance_repository:
+  nifi_state:
+  
+  # Prometheus
+  prometheus_data:
+  
+  # Loki
+  loki_data:
+  
+  # Alloy
+  alloy_data:
+  
+  # Connector
+  connector_vault_data:
+  connector_db_data:
+  
+  # Data Wrapper
+  data_wrapper_db_data:
+
+networks:
+  data-stack:
+    driver: bridge

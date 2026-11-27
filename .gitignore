@@ -1,0 +1,18 @@
+# ==========================================
+# GITIGNORE - DATA CONNECTOR
+# ==========================================
+
+# Ignorar archivo de variables de entorno con credenciales
+.env
+
+
+# ==========================================
+# EXCEPCIONES U OTRAS CARPETAS DEL PROYECTO 
+# ==========================================
+# Si necesitas ignorar alguna subcarpeta específica dentro de config/
+# (aunque en principio todo config/ debería versionarse)
+# config/grafana/data/ # (Si grafana terminara guardando datos ahí)
+
+# Excluir los backups automáticos del flujo de NiFi (generan mucho ruido en Git)
+config/nifi/conf/archive/
+config/nifi/conf/login-identity-providers.xml
